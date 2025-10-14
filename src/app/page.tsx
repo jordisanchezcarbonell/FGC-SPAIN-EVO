@@ -1,10 +1,7 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Globe, ListTree, Users, Download } from 'lucide-react';
 
-// EVO France 2025 — Eventos y jugadores ESPAÑOLES por evento (con POSICIONES)
-// Modo 100% offline: SIN llamadas a la API ni subida de archivos.
-// Carga directa desde un JSON empaquetado en el bundle (sin fetch, sin input file).
+import { useEffect, useMemo, useState } from 'react';
+import { Trophy, Download, Users, TrendingUp, Medal } from 'lucide-react';
 
 // ------------------ Tipos ------------------
 type EventInfo = {
@@ -16,7 +13,7 @@ type EventInfo = {
 };
 
 type SpanishRow = {
-  id: string; // participant id
+  id: string;
   gamerTag: string;
   prefix: string;
   city: string;
@@ -54,30 +51,26 @@ function validateSnapshotStructure(s: any) {
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(msg);
 }
+
 function runSelfTests() {
-  // 1) CSV join con
   const header = 'h';
   const rows = ['a', 'b'];
-  const csv = [header, ...rows].join('');
-  assert(csv === 'hab', 'CSV join con \n falló');
+  const csv = [header, ...rows].join('\n');
+  assert(csv === 'h\na\nb', 'CSV join con \\n falló');
 
-  // 2) Escapado de comillas CSV
   const val = '"x,y"';
   const escaped = '"' + val.replace(/"/g, '""') + '"';
   assert(escaped === '"""x,y"""', 'Escapado CSV falló');
 
-  // 3) Ordenación por placement
   const test = [{ p: 5 }, { p: 1 }, { p: 3 }].sort((a, b) => a.p - b.p);
   assert(test[0].p === 1 && test[2].p === 5, 'Orden por placement falló');
 
-  // 4) Detección de España
   assert(
     isSpain({ country: 'Spain' }) && isSpain({ country: 'España' }),
     'isSpain positivos fallaron'
   );
   assert(!isSpain({ country: 'France' }), 'isSpain negativo falló');
 
-  // 5) Construcción de CSV (global)
   const h2 = [
     'event',
     'placement',
@@ -91,14 +84,12 @@ function runSelfTests() {
   const row = ['SF6', 1, 'Player', '', 'Madrid', 'Spain', 'u1', 'u2']
     .map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"')
     .join(',');
-  const built = [h2, row].join('');
+  const built = [h2, row].join('\n');
   assert(built.includes('"SF6","1","Player"'), 'Fila CSV de prueba falló');
 
-  // 6) CSV sólo cabecera cuando no hay filas (global)
-  const onlyHeader = [h2].join('');
+  const onlyHeader = [h2].join('\n');
   assert(onlyHeader === h2, 'CSV sólo cabecera falló');
 
-  // 7) Validación de snapshot de ejemplo
   const snap: Snapshot = {
     meta: {
       slug: 'evo-france-2025',
@@ -114,7 +105,6 @@ function runSelfTests() {
     'Snapshot válido debería pasar'
   );
 
-  // 8) Snapshot inválido debe fallar
   let threw = false;
   try {
     validateSnapshotStructure({});
@@ -123,7 +113,6 @@ function runSelfTests() {
   }
   assert(threw, 'Snapshot inválido no lanzó error');
 
-  // 9) Encabezados esperados de CSV global
   const headerExpected =
     'event,placement,gamerTag,prefix,city,country,entrantUrl,userUrl';
   assert(
@@ -131,7 +120,6 @@ function runSelfTests() {
     'Encabezado CSV global inválido'
   );
 
-  // 10) Cabecera CSV por evento
   const evHeader = [
     'placement',
     'gamerTag',
@@ -141,10 +129,9 @@ function runSelfTests() {
     'entrantUrl',
     'userUrl',
   ].join(',');
-  const evHeaderOnly = [evHeader].join('');
+  const evHeaderOnly = [evHeader].join('\n');
   assert(evHeaderOnly === evHeader, 'Cabecera CSV por evento inválida');
 
-  // 11) Escapado de comillas en valores con comas y comillas
   const tricky = 'A, "quoted" value';
   const esc = '"' + tricky.replace(/"/g, '""') + '"';
   assert(esc === '"A, ""quoted"" value"', 'Escapado avanzado falló');
@@ -175,7 +162,6 @@ export default function EvoFranceData() {
       try {
         setLoading(true);
         setError('');
-        // Primero intentamos alias '@/data'; si falla, probamos ruta relativa
         let snap: Snapshot | null = null;
         try {
           const mod = await import('@/data/evo_france_2025_snapshot.json');
@@ -255,7 +241,7 @@ export default function EvoFranceData() {
         );
       }
     }
-    const csv = [header, ...rows].join('');
+    const csv = [header, ...rows].join('\n');
     downloadText('evo_france_2025_spanish_by_event_with_positions.csv', csv);
   }
 
@@ -283,7 +269,7 @@ export default function EvoFranceData() {
         .map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"')
         .join(',')
     );
-    const csv = [header, ...lines].join('');
+    const csv = [header, ...lines].join('\n');
     const evName =
       events.find((e) => e.id === eventId)?.name || `event_${eventId}`;
     downloadText(
@@ -298,240 +284,301 @@ export default function EvoFranceData() {
     events.length > 0 || Object.values(perEvent).some((a) => (a || []).length);
 
   return (
-    <div className='min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-100 antialiased'>
-      <div className='max-w-7xl mx-auto px-4 py-8 space-y-6'>
+    <div className='min-h-screen bg-background'>
+      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8'>
         {/* Header */}
-        <header className='flex items-center justify-between gap-4'>
+        <header className='space-y-4'>
           <div className='flex items-center gap-3'>
-            <Globe className='h-6 w-6' />
-            <h1 className='text-3xl md:text-4xl font-semibold tracking-tight leading-tight'>
-              EVO France 2025 — 🇪🇸 por evento (modo offline)
-            </h1>
+            <div className='p-3 rounded-2xl bg-primary/10 border border-primary/20'>
+              <Trophy className='h-7 w-7 text-primary' />
+            </div>
+            <div>
+              <h1 className='text-4xl sm:text-5xl font-bold tracking-tight text-foreground text-balance'>
+                EVO France 2025
+              </h1>
+              <p className='text-lg text-muted-foreground mt-1'>
+                Jugadores españoles 🇪🇸 por evento
+              </p>
+            </div>
           </div>
+
+          {/* Source info */}
+          {source && meta && (
+            <div className='flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
+              <span className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary border border-border'>
+                <span className='w-2 h-2 rounded-full bg-primary animate-pulse' />
+                Snapshot (bundled)
+              </span>
+              <span className='hidden sm:inline'>·</span>
+              <span>
+                Creado el {new Date(meta.createdAt).toLocaleDateString('es-ES')}
+              </span>
+              <span className='hidden sm:inline'>·</span>
+              <span>v{meta.version}</span>
+            </div>
+          )}
         </header>
 
-        {/* Fuente de datos */}
-        {source && (
-          <div className='text-sm text-slate-300 flex items-center gap-2'>
-            <span className='px-2 py-1 rounded-full border border-slate-700 bg-slate-800/50'>
-              Origen: Snapshot (bundled)
-            </span>
-            {meta && (
-              <span className='opacity-80'>
-                · Snapshot creado el {new Date(meta.createdAt).toLocaleString()}{' '}
-                · v{meta.version}
-              </span>
-            )}
+        {error && (
+          <div className='p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm'>
+            {error}
           </div>
         )}
 
-        {/* Sección datos (sin botones de carga) */}
-        <div className='bg-slate-900/60 backdrop-blur border border-slate-800 rounded-2xl'>
-          <div className='px-4 pt-4 pb-2 flex flex-col gap-1'></div>
-          <div className='px-4 pb-5 space-y-5'>
-            {error && <div className='text-sm text-red-300'>{error}</div>}
-
-            {/* Summary */}
-            {!!events.length && (
-              <div className='text-base text-slate-200 flex flex-wrap gap-4 leading-relaxed'>
-                <div>
-                  Eventos:{' '}
-                  <span className='font-semibold text-white'>
-                    {events.length}
-                  </span>
-                </div>
-                <div>
-                  Inscritos (suma):{' '}
-                  <span className='font-semibold text-white'>
-                    {totalEntrantsSum}
-                  </span>
-                </div>
-                <div>
-                  Españoles totales:{' '}
-                  <span className='font-semibold text-white'>
-                    {totalSpaniards}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Events table */}
-            {!!events.length && (
-              <div className='rounded-xl border border-slate-800 overflow-hidden'>
-                <table className='w-full text-sm'>
-                  <thead className='bg-slate-800/60 text-slate-100'>
-                    <tr>
-                      <th className='w-[40%] text-left px-3 py-2'>Evento</th>
-                      <th className='w-[15%] text-left px-3 py-2'>Inscritos</th>
-                      <th className='w-[15%] text-left px-3 py-2'>
-                        🇪🇸 en evento
-                      </th>
-                      {/* <th className='w-[30%] text-right px-3 py-2'>Acciones</th> */}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((ev) => {
-                      const countEs = (perEvent[String(ev.id)] || []).length;
-                      return (
-                        <tr key={ev.id} className='border-t border-slate-800'>
-                          <td className='font-medium text-slate-200 px-3 py-2'>
-                            {ev.name}
-                          </td>
-                          <td className='text-slate-200 px-3 py-2'>
-                            {ev.numEntrants}
-                          </td>
-                          <td className='text-slate-200 px-3 py-2'>
-                            {countEs}
-                          </td>
-                          {/* <td className='text-right px-3 py-2'>
-                            <div className='flex flex-wrap gap-2 justify-end'>
-                              <button
-                                className='inline-flex items-center gap-2 rounded-xl border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800/60 disabled:opacity-60'
-                                disabled={!countEs}
-                                onClick={() => exportEventCSV(ev.id)}
-                              >
-                                <Download className='h-4 w-4' /> CSV evento
-                              </button>
-                            </div>
-                          </td> */}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Españoles por evento */}
-            {Object.entries(perEvent).some(
-              ([_, arr]) => (arr || []).length
-            ) && (
-              <div className='space-y-4'>
-                <div className='flex items-center justify-between'>
-                  <div className='flex items-center gap-2 text-slate-200 text-base'>
-                    <Users className='h-4 w-4' /> Españoles por evento (ordenado
-                    por posición)
+        {/* Stats Cards */}
+        {!!events.length && (
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-primary/5 hover:border-primary/30'>
+              <div className='absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+              <div className='relative'>
+                <div className='flex items-center gap-3 mb-2'>
+                  <div className='p-2 rounded-lg bg-primary/10'>
+                    <TrendingUp className='h-5 w-5 text-primary' />
                   </div>
-                  <button
-                    className='inline-flex items-center gap-2 rounded-xl border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800/60'
-                    onClick={exportAllCSV}
-                  >
-                    <Download className='h-4 w-4' /> CSV global
-                  </button>
+                  <p className='text-sm font-medium text-muted-foreground'>
+                    Total Eventos
+                  </p>
                 </div>
-                {events.map((ev) => {
-                  const arr = perEvent[String(ev.id)] || [];
-                  if (!arr.length) return null;
-                  return (
-                    <div
-                      key={ev.id}
-                      className='bg-slate-900/40 border border-slate-800 rounded-2xl'
-                    >
-                      <div className='py-3 px-4'>
-                        <div className='text-lg flex items-center gap-2 font-semibold'>
-                          {ev.name}
-                          <span className='text-xs px-2 py-1 rounded-full bg-slate-800/70 border border-slate-700 text-slate-100'>
+                <p className='text-4xl font-bold text-foreground'>
+                  {events.length}
+                </p>
+              </div>
+            </div>
+
+            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-accent/5 hover:border-accent/30'>
+              <div className='absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+              <div className='relative'>
+                <div className='flex items-center gap-3 mb-2'>
+                  <div className='p-2 rounded-lg bg-accent/10'>
+                    <Users className='h-5 w-5 text-accent' />
+                  </div>
+                  <p className='text-sm font-medium text-muted-foreground'>
+                    Total Inscritos
+                  </p>
+                </div>
+                <p className='text-4xl font-bold text-foreground'>
+                  {totalEntrantsSum.toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-chart-3/5 hover:border-chart-3/30'>
+              <div className='absolute top-0 right-0 w-32 h-32 bg-chart-3/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+              <div className='relative'>
+                <div className='flex items-center gap-3 mb-2'>
+                  <div className='p-2 rounded-lg bg-chart-3/10'>
+                    <Medal className='h-5 w-5 text-chart-3' />
+                  </div>
+                  <p className='text-sm font-medium text-muted-foreground'>
+                    Españoles 🇪🇸
+                  </p>
+                </div>
+                <p className='text-4xl font-bold text-foreground'>
+                  {totalSpaniards}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Events Overview */}
+        {!!events.length && (
+          <div className='rounded-2xl bg-card border border-border overflow-hidden'>
+            <div className='px-6 py-5 border-b border-border bg-muted/30'>
+              <h2 className='text-xl font-semibold text-foreground'>
+                Resumen de Eventos
+              </h2>
+            </div>
+            <div className='overflow-x-auto'>
+              <table className='w-full'>
+                <thead className='bg-muted/50'>
+                  <tr>
+                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                      Evento
+                    </th>
+                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                      Inscritos
+                    </th>
+                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                      🇪🇸 Españoles
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className='divide-y divide-border'>
+                  {events.map((ev) => {
+                    const countEs = (perEvent[String(ev.id)] || []).length;
+                    return (
+                      <tr
+                        key={ev.id}
+                        className='transition-colors hover:bg-muted/30'
+                      >
+                        <td className='px-6 py-4'>
+                          <span className='font-medium text-foreground'>
+                            {ev.name}
+                          </span>
+                        </td>
+                        <td className='px-6 py-4'>
+                          <span className='text-muted-foreground'>
+                            {ev.numEntrants.toLocaleString()}
+                          </span>
+                        </td>
+                        <td className='px-6 py-4'>
+                          <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-medium text-sm'>
+                            {countEs}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Spanish Players by Event */}
+        {Object.entries(perEvent).some(([_, arr]) => (arr || []).length) && (
+          <div className='space-y-6'>
+            <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
+              <div className='flex items-center gap-3'>
+                <div className='p-2 rounded-lg bg-primary/10'>
+                  <Users className='h-5 w-5 text-primary' />
+                </div>
+                <h2 className='text-2xl font-bold text-foreground'>
+                  Jugadores por Evento
+                </h2>
+              </div>
+              <button
+                onClick={exportAllCSV}
+                className='inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/20 active:scale-95'
+              >
+                <Download className='h-4 w-4' />
+                Descargar CSV Global
+              </button>
+            </div>
+
+            <div className='space-y-6'>
+              {events.map((ev) => {
+                const arr = perEvent[String(ev.id)] || [];
+                if (!arr.length) return null;
+
+                return (
+                  <div
+                    key={ev.id}
+                    className='rounded-2xl bg-card border border-border overflow-hidden'
+                  >
+                    <div className='px-6 py-5 border-b border-border bg-gradient-to-r from-primary/5 to-transparent'>
+                      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+                        <div className='flex items-center gap-3'>
+                          <h3 className='text-lg font-semibold text-foreground'>
+                            {ev.name}
+                          </h3>
+                          <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-semibold text-sm'>
                             {arr.length} 🇪🇸
                           </span>
                         </div>
-                      </div>
-                      <div className='px-4 pb-4'>
-                        <div className='rounded-xl border border-slate-800 overflow-hidden'>
-                          <table className='w-full text-sm'>
-                            <thead className='bg-slate-800/60 text-slate-100'>
-                              <tr>
-                                <th className='w-[10%] text-left px-3 py-2'>
-                                  Pos
-                                </th>
-                                <th className='w-[22%] text-left px-3 py-2'>
-                                  GamerTag
-                                </th>
-                                <th className='w-[12%] text-left px-3 py-2'>
-                                  Prefix
-                                </th>
-                                <th className='w-[18%] text-left px-3 py-2'>
-                                  Ciudad
-                                </th>
-                                <th className='w-[12%] text-left px-3 py-2'>
-                                  País
-                                </th>
-                                {/* <th className='w-[20%] text-left px-3 py-2'>
-                                  Links
-                                </th> */}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {arr.map((r) => (
-                                <tr
-                                  key={`${r.id}-${r.placement}`}
-                                  className='border-t border-slate-800'
-                                >
-                                  <td className='font-semibold text-slate-100 px-3 py-2'>
-                                    {r.placement || '-'}
-                                  </td>
-                                  <td className='font-medium text-slate-100 px-3 py-2'>
-                                    {r.gamerTag}
-                                  </td>
-                                  <td className='text-slate-200 px-3 py-2'>
-                                    {r.prefix}
-                                  </td>
-                                  <td className='text-slate-200 px-3 py-2'>
-                                    {r.city}
-                                  </td>
-                                  <td className='text-slate-200 px-3 py-2'>
-                                    {r.country}
-                                  </td>
-                                  {/* <td className='px-3 py-2'>
-                                    <div className='flex gap-2'>
-                                      {r.entrantUrl && (
-                                        <a
-                                          className='text-sm underline opacity-90 hover:opacity-100'
-                                          href={r.entrantUrl}
-                                          target='_blank'
-                                          rel='noreferrer'
-                                        >
-                                          Entrant
-                                        </a>
-                                      )}
-                                      {r.userUrl && (
-                                        <a
-                                          className='text-sm underline opacity-90 hover:opacity-100'
-                                          href={r.userUrl}
-                                          target='_blank'
-                                          rel='noreferrer'
-                                        >
-                                          Perfil
-                                        </a>
-                                      )}
-                                    </div>
-                                  </td> */}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                        <button
+                          onClick={() => exportEventCSV(ev.id)}
+                          className='inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground font-medium text-sm transition-all hover:bg-secondary/80 active:scale-95'
+                        >
+                          <Download className='h-4 w-4' />
+                          CSV Evento
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
 
-            {!loading && !events.length && (
-              <p className='text-base text-slate-200 leading-relaxed'>
+                    <div className='overflow-x-auto'>
+                      <table className='w-full'>
+                        <thead className='bg-muted/50'>
+                          <tr>
+                            <th className='text-left px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider'>
+                              Pos
+                            </th>
+                            <th className='text-left px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider'>
+                              GamerTag
+                            </th>
+                            <th className='text-left px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider'>
+                              Prefix
+                            </th>
+                            <th className='text-left px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider'>
+                              Ciudad
+                            </th>
+                            <th className='text-left px-6 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider'>
+                              País
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className='divide-y divide-border'>
+                          {arr.map((r) => (
+                            <tr
+                              key={`${r.id}-${r.placement}`}
+                              className='transition-colors hover:bg-muted/30'
+                            >
+                              <td className='px-6 py-4'>
+                                <span className='inline-flex items-center justify-center w-10 h-10 rounded-lg bg-accent/10 text-accent font-bold text-sm'>
+                                  {r.placement || '-'}
+                                </span>
+                              </td>
+                              <td className='px-6 py-4'>
+                                <span className='font-semibold text-foreground'>
+                                  {r.gamerTag}
+                                </span>
+                              </td>
+                              <td className='px-6 py-4'>
+                                <span className='text-muted-foreground'>
+                                  {r.prefix || '-'}
+                                </span>
+                              </td>
+                              <td className='px-6 py-4'>
+                                <span className='text-muted-foreground'>
+                                  {r.city || '-'}
+                                </span>
+                              </td>
+                              <td className='px-6 py-4'>
+                                <span className='text-muted-foreground'>
+                                  {r.country}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {!loading && !events.length && (
+          <div className='rounded-2xl bg-card border border-border p-12 text-center'>
+            <div className='max-w-md mx-auto space-y-3'>
+              <div className='w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto'>
+                <Trophy className='h-8 w-8 text-muted-foreground' />
+              </div>
+              <h3 className='text-lg font-semibold text-foreground'>
+                No hay datos disponibles
+              </h3>
+              <p className='text-sm text-muted-foreground leading-relaxed'>
                 Los datos se cargan automáticamente desde el JSON empaquetado.
                 Si no ves nada, revisa la ruta{' '}
-                <code>src/data/evo_france_2025_snapshot.json</code>.
+                <code className='px-2 py-1 rounded bg-muted text-foreground font-mono text-xs'>
+                  src/data/evo_france_2025_snapshot.json
+                </code>
               </p>
-            )}
+            </div>
           </div>
-        </div>
+        )}
 
-        <footer className='text-sm text-slate-300 pt-2 leading-relaxed'>
-          <p>
-            Consejo: Trabajas completamente offline. Para actualizar, reemplaza
-            el archivo JSON en <code>src/data/</code> y vuelve a recargar la
-            página.
+        <footer className='pt-8 border-t border-border'>
+          <p className='text-sm text-muted-foreground leading-relaxed text-center'>
+            💡 Trabajas completamente offline. Para actualizar, reemplaza el
+            archivo JSON en{' '}
+            <code className='px-2 py-1 rounded bg-muted text-foreground font-mono'>
+              src/data/
+            </code>{' '}
+            y vuelve a recargar la página.
           </p>
         </footer>
       </div>
