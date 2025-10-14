@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Trophy, Download, Users, TrendingUp, Medal } from 'lucide-react';
+import snapshotData from '@/data/evo_france_2025_snapshot.json';
 
 // ------------------ Tipos ------------------
 type EventInfo = {
@@ -30,6 +31,9 @@ type Snapshot = {
   perEvent: Record<string, SpanishRow[]>;
 };
 
+// JSON estático empaquetado en el bundle (sin fetch)
+const SNAPSHOT: Snapshot = snapshotData as Snapshot;
+
 // ------------------ Utilidades ------------------
 function isSpain(loc: any) {
   const c = (loc?.country || '').toLowerCase();
@@ -51,7 +55,6 @@ function validateSnapshotStructure(s: any) {
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(msg);
 }
-
 function runSelfTests() {
   const header = 'h';
   const rows = ['a', 'b'];
@@ -139,62 +142,37 @@ function runSelfTests() {
 
 // ------------------ Componente ------------------
 export default function EvoFranceData() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false); // ya no hay carga asíncrona
   const [error, setError] = useState('');
 
-  const [events, setEvents] = useState<EventInfo[]>([]);
-  const [perEvent, setPerEvent] = useState<Record<string, SpanishRow[]>>({});
-  const [meta, setMeta] = useState<Snapshot['meta'] | null>(null);
-  const [source, setSource] = useState<'bundled' | null>(null);
+  const [events] = useState<EventInfo[]>(SNAPSHOT.events || []);
+  const [perEvent] = useState<Record<string, SpanishRow[]>>(
+    SNAPSHOT.perEvent || {}
+  );
+  const [meta] = useState<Snapshot['meta'] | null>(SNAPSHOT.meta || null);
+  const [source] = useState<'bundled' | null>('bundled');
 
   useEffect(() => {
     try {
       runSelfTests();
-    } catch (e) {
-      console.warn('Self-tests failed:', e);
+      validateSnapshotStructure(SNAPSHOT);
+    } catch (e: any) {
+      setError(e.message || String(e));
     }
   }, []);
 
-  // --- Carga automática desde JSON empaquetado (sin red) ---
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        setLoading(true);
-        setError('');
-        let snap: Snapshot | null = null;
-        try {
-          const mod = await import('@/data/evo_france_2025_snapshot.json');
-          snap = (mod as any).default as Snapshot;
-        } catch {
-          const modRel = await import('../data/evo_france_2025_snapshot.json');
-          snap = (modRel as any).default as Snapshot;
-        }
-        if (!cancelled && snap) {
-          validateSnapshotStructure(snap);
-          setEvents(snap.events || []);
-          setPerEvent(snap.perEvent || {});
-          setMeta(snap.meta || null);
-          setSource('bundled');
-        }
-      } catch (e: any) {
-        if (!cancelled) setError(e.message || String(e));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const totalEntrantsSum = useMemo(
-    () => events.reduce((acc, e) => acc + (e.numEntrants || 0), 0),
-    [events]
+    () =>
+      (SNAPSHOT.events || []).reduce((acc, e) => acc + (e.numEntrants || 0), 0),
+    []
   );
   const totalSpaniards = useMemo(
-    () => Object.values(perEvent).reduce((acc, arr) => acc + arr.length, 0),
-    [perEvent]
+    () =>
+      Object.values(SNAPSHOT.perEvent || {}).reduce(
+        (acc, arr) => acc + arr.length,
+        0
+      ),
+    []
   );
 
   // --- Helpers descarga ---
@@ -285,18 +263,18 @@ export default function EvoFranceData() {
 
   return (
     <div className='min-h-screen bg-background'>
-      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8'>
+      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6 sm:space-y-8'>
         {/* Header */}
-        <header className='space-y-4'>
-          <div className='flex items-center gap-3'>
-            <div className='p-3 rounded-2xl bg-primary/10 border border-primary/20'>
-              <Trophy className='h-7 w-7 text-primary' />
+        <header className='space-y-3 sm:space-y-4'>
+          <div className='flex items-start gap-3'>
+            <div className='p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-primary/10 border border-primary/20 shrink-0'>
+              <Trophy className='h-6 w-6 sm:h-7 sm:w-7 text-primary' />
             </div>
-            <div>
-              <h1 className='text-4xl sm:text-5xl font-bold tracking-tight text-foreground text-balance'>
+            <div className='min-w-0 flex-1'>
+              <h1 className='text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-foreground text-balance leading-tight'>
                 EVO France 2025
               </h1>
-              <p className='text-lg text-muted-foreground mt-1'>
+              <p className='text-sm sm:text-lg text-muted-foreground mt-1'>
                 Jugadores españoles 🇪🇸 por evento
               </p>
             </div>
@@ -304,13 +282,13 @@ export default function EvoFranceData() {
 
           {/* Source info */}
           {source && meta && (
-            <div className='flex flex-wrap items-center gap-2 text-sm text-muted-foreground'>
-              <span className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary border border-border'>
+            <div className='flex flex-wrap items-center gap-2 text-xs sm:text-sm text-muted-foreground'>
+              <span className='inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-secondary border border-border'>
                 <span className='w-2 h-2 rounded-full bg-primary animate-pulse' />
-                Snapshot (bundled)
+                <span className='whitespace-nowrap'>Snapshot (bundled)</span>
               </span>
               <span className='hidden sm:inline'>·</span>
-              <span>
+              <span className='whitespace-nowrap'>
                 Creado el {new Date(meta.createdAt).toLocaleDateString('es-ES')}
               </span>
               <span className='hidden sm:inline'>·</span>
@@ -320,60 +298,60 @@ export default function EvoFranceData() {
         </header>
 
         {error && (
-          <div className='p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm'>
+          <div className='p-3 sm:p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs sm:text-sm'>
             {error}
           </div>
         )}
 
         {/* Stats Cards */}
         {!!events.length && (
-          <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
-            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-primary/5 hover:border-primary/30'>
-              <div className='absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4'>
+            <div className='group relative overflow-hidden rounded-xl sm:rounded-2xl bg-card border border-border p-4 sm:p-6 transition-all hover:shadow-lg hover:shadow-primary/5 hover:border-primary/30'>
+              <div className='absolute top-0 right-0 w-24 h-24 sm:w-32 sm:h-32 bg-primary/5 rounded-full -mr-12 sm:-mr-16 -mt-12 sm:-mt-16 transition-transform group-hover:scale-110' />
               <div className='relative'>
-                <div className='flex items-center gap-3 mb-2'>
-                  <div className='p-2 rounded-lg bg-primary/10'>
-                    <TrendingUp className='h-5 w-5 text-primary' />
+                <div className='flex items-center gap-2 sm:gap-3 mb-1.5 sm:mb-2'>
+                  <div className='p-1.5 sm:p-2 rounded-lg bg-primary/10'>
+                    <TrendingUp className='h-4 w-4 sm:h-5 sm:w-5 text-primary' />
                   </div>
-                  <p className='text-sm font-medium text-muted-foreground'>
+                  <p className='text-xs sm:text-sm font-medium text-muted-foreground'>
                     Total Eventos
                   </p>
                 </div>
-                <p className='text-4xl font-bold text-foreground'>
+                <p className='text-3xl sm:text-4xl font-bold text-foreground'>
                   {events.length}
                 </p>
               </div>
             </div>
 
-            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-accent/5 hover:border-accent/30'>
-              <div className='absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+            <div className='group relative overflow-hidden rounded-xl sm:rounded-2xl bg-card border border-border p-4 sm:p-6 transition-all hover:shadow-lg hover:shadow-accent/5 hover:border-accent/30'>
+              <div className='absolute top-0 right-0 w-24 h-24 sm:w-32 sm:h-32 bg-accent/5 rounded-full -mr-12 sm:-mr-16 -mt-12 sm:-mt-16 transition-transform group-hover:scale-110' />
               <div className='relative'>
-                <div className='flex items-center gap-3 mb-2'>
-                  <div className='p-2 rounded-lg bg-accent/10'>
-                    <Users className='h-5 w-5 text-accent' />
+                <div className='flex items-center gap-2 sm:gap-3 mb-1.5 sm:mb-2'>
+                  <div className='p-1.5 sm:p-2 rounded-lg bg-accent/10'>
+                    <Users className='h-4 w-4 sm:h-5 sm:w-5 text-accent' />
                   </div>
-                  <p className='text-sm font-medium text-muted-foreground'>
+                  <p className='text-xs sm:text-sm font-medium text-muted-foreground'>
                     Total Inscritos
                   </p>
                 </div>
-                <p className='text-4xl font-bold text-foreground'>
+                <p className='text-3xl sm:text-4xl font-bold text-foreground'>
                   {totalEntrantsSum.toLocaleString()}
                 </p>
               </div>
             </div>
 
-            <div className='group relative overflow-hidden rounded-2xl bg-card border border-border p-6 transition-all hover:shadow-lg hover:shadow-chart-3/5 hover:border-chart-3/30'>
-              <div className='absolute top-0 right-0 w-32 h-32 bg-chart-3/5 rounded-full -mr-16 -mt-16 transition-transform group-hover:scale-110' />
+            <div className='group relative overflow-hidden rounded-xl sm:rounded-2xl bg-card border border-border p-4 sm:p-6 transition-all hover:shadow-lg hover:shadow-chart-3/5 hover:border-chart-3/30'>
+              <div className='absolute top-0 right-0 w-24 h-24 sm:w-32 sm:h-32 bg-chart-3/5 rounded-full -mr-12 sm:-mr-16 -mt-12 sm:-mt-16 transition-transform group-hover:scale-110' />
               <div className='relative'>
-                <div className='flex items-center gap-3 mb-2'>
-                  <div className='p-2 rounded-lg bg-chart-3/10'>
-                    <Medal className='h-5 w-5 text-chart-3' />
+                <div className='flex items-center gap-2 sm:gap-3 mb-1.5 sm:mb-2'>
+                  <div className='p-1.5 sm:p-2 rounded-lg bg-chart-3/10'>
+                    <Medal className='h-4 w-4 sm:h-5 sm:w-5 text-chart-3' />
                   </div>
-                  <p className='text-sm font-medium text-muted-foreground'>
+                  <p className='text-xs sm:text-sm font-medium text-muted-foreground'>
                     Españoles 🇪🇸
                   </p>
                 </div>
-                <p className='text-4xl font-bold text-foreground'>
+                <p className='text-3xl sm:text-4xl font-bold text-foreground'>
                   {totalSpaniards}
                 </p>
               </div>
@@ -383,23 +361,23 @@ export default function EvoFranceData() {
 
         {/* Events Overview */}
         {!!events.length && (
-          <div className='rounded-2xl bg-card border border-border overflow-hidden'>
-            <div className='px-6 py-5 border-b border-border bg-muted/30'>
-              <h2 className='text-xl font-semibold text-foreground'>
+          <div className='rounded-xl sm:rounded-2xl bg-card border border-border overflow-hidden'>
+            <div className='px-4 sm:px-6 py-4 sm:py-5 border-b border-border bg-muted/30'>
+              <h2 className='text-lg sm:text-xl font-semibold text-foreground'>
                 Resumen de Eventos
               </h2>
             </div>
             <div className='overflow-x-auto'>
-              <table className='w-full'>
+              <table className='w-full min-w-[500px]'>
                 <thead className='bg-muted/50'>
                   <tr>
-                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                    <th className='text-left px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-semibold text-foreground'>
                       Evento
                     </th>
-                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                    <th className='text-left px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-semibold text-foreground'>
                       Inscritos
                     </th>
-                    <th className='text-left px-6 py-4 text-sm font-semibold text-foreground'>
+                    <th className='text-left px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-semibold text-foreground'>
                       🇪🇸 Españoles
                     </th>
                   </tr>
@@ -412,18 +390,18 @@ export default function EvoFranceData() {
                         key={ev.id}
                         className='transition-colors hover:bg-muted/30'
                       >
-                        <td className='px-6 py-4'>
-                          <span className='font-medium text-foreground'>
+                        <td className='px-4 sm:px-6 py-3 sm:py-4'>
+                          <span className='font-medium text-foreground text-sm sm:text-base'>
                             {ev.name}
                           </span>
                         </td>
-                        <td className='px-6 py-4'>
-                          <span className='text-muted-foreground'>
+                        <td className='px-4 sm:px-6 py-3 sm:py-4'>
+                          <span className='text-muted-foreground text-sm sm:text-base'>
                             {ev.numEntrants.toLocaleString()}
                           </span>
                         </td>
-                        <td className='px-6 py-4'>
-                          <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-medium text-sm'>
+                        <td className='px-4 sm:px-6 py-3 sm:py-4'>
+                          <span className='inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary/10 text-primary font-medium text-xs sm:text-sm'>
                             {countEs}
                           </span>
                         </td>
@@ -436,28 +414,28 @@ export default function EvoFranceData() {
           </div>
         )}
 
-        {/* Spanish Players by Event */}
-        {Object.entries(perEvent).some(([_, arr]) => (arr || []).length) && (
-          <div className='space-y-6'>
-            <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
-              <div className='flex items-center gap-3'>
-                <div className='p-2 rounded-lg bg-primary/10'>
-                  <Users className='h-5 w-5 text-primary' />
+        {/* Españoles por evento */}
+        {Object.entries(perEvent).some(([, arr]) => (arr || []).length) && (
+          <div className='space-y-5 sm:space-y-6'>
+            <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4'>
+              <div className='flex items-center gap-2 sm:gap-3'>
+                <div className='p-1.5 sm:p-2 rounded-lg bg-primary/10'>
+                  <Users className='h-4 w-4 sm:h-5 sm:w-5 text-primary' />
                 </div>
-                <h2 className='text-2xl font-bold text-foreground'>
+                <h2 className='text-xl sm:text-2xl font-bold text-foreground'>
                   Jugadores por Evento
                 </h2>
               </div>
               <button
                 onClick={exportAllCSV}
-                className='inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/20 active:scale-95'
+                className='inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm transition-all hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/20 active:scale-95 w-full sm:w-auto'
               >
                 <Download className='h-4 w-4' />
-                Descargar CSV Global
+                <span className='whitespace-nowrap'>Descargar CSV Global</span>
               </button>
             </div>
 
-            <div className='space-y-6'>
+            <div className='space-y-5 sm:space-y-6'>
               {events.map((ev) => {
                 const arr = perEvent[String(ev.id)] || [];
                 if (!arr.length) return null;
@@ -465,29 +443,30 @@ export default function EvoFranceData() {
                 return (
                   <div
                     key={ev.id}
-                    className='rounded-2xl bg-card border border-border overflow-hidden'
+                    className='rounded-xl sm:rounded-2xl bg-card border border-border overflow-hidden'
                   >
-                    <div className='px-6 py-5 border-b border-border bg-gradient-to-r from-primary/5 to-transparent'>
+                    <div className='px-4 sm:px-6 py-4 sm:py-5 border-b border-border bg-gradient-to-r from-primary/5 to-transparent'>
                       <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
-                        <div className='flex items-center gap-3'>
-                          <h3 className='text-lg font-semibold text-foreground'>
+                        <div className='flex items-center gap-2 sm:gap-3 flex-wrap'>
+                          <h3 className='text-base sm:text-lg font-semibold text-foreground'>
                             {ev.name}
                           </h3>
-                          <span className='inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary font-semibold text-sm'>
+                          <span className='inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary/10 text-primary font-semibold text-xs sm:text-sm'>
                             {arr.length} 🇪🇸
                           </span>
                         </div>
                         <button
                           onClick={() => exportEventCSV(ev.id)}
-                          className='inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground font-medium text-sm transition-all hover:bg-secondary/80 active:scale-95'
+                          className='inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-secondary text-secondary-foreground font-medium text-xs sm:text-sm transition-all hover:bg-secondary/80 active:scale-95 w-full sm:w-auto'
                         >
-                          <Download className='h-4 w-4' />
-                          CSV Evento
+                          <Download className='h-3.5 w-3.5 sm:h-4 sm:w-4' />
+                          <span className='whitespace-nowrap'>CSV Evento</span>
                         </button>
                       </div>
                     </div>
 
-                    <div className='overflow-x-auto'>
+                    {/* Tabla desktop */}
+                    <div className='hidden md:block overflow-x-auto'>
                       <table className='w-full'>
                         <thead className='bg-muted/50'>
                           <tr>
@@ -520,22 +499,22 @@ export default function EvoFranceData() {
                                 </span>
                               </td>
                               <td className='px-6 py-4'>
-                                <span className='font-semibold text-foreground'>
+                                <span className='font-semibold text-foreground text-base'>
                                   {r.gamerTag}
                                 </span>
                               </td>
                               <td className='px-6 py-4'>
-                                <span className='text-muted-foreground'>
+                                <span className='text-muted-foreground text-sm'>
                                   {r.prefix || '-'}
                                 </span>
                               </td>
                               <td className='px-6 py-4'>
-                                <span className='text-muted-foreground'>
+                                <span className='text-muted-foreground text-sm'>
                                   {r.city || '-'}
                                 </span>
                               </td>
                               <td className='px-6 py-4'>
-                                <span className='text-muted-foreground'>
+                                <span className='text-muted-foreground text-sm'>
                                   {r.country}
                                 </span>
                               </td>
@@ -543,6 +522,81 @@ export default function EvoFranceData() {
                           ))}
                         </tbody>
                       </table>
+                    </div>
+
+                    {/* Tarjetas móviles */}
+                    <div className='md:hidden divide-y divide-border bg-muted/20'>
+                      {arr.map((r) => (
+                        <div
+                          key={`${r.id}-${r.placement}`}
+                          className='p-5 space-y-4 hover:bg-muted/40 transition-all active:bg-muted/60'
+                        >
+                          {/* Header con posición y país */}
+                          <div className='flex items-start justify-between gap-3'>
+                            <div className='flex items-center gap-3'>
+                              <div className='relative'>
+                                <div className='absolute inset-0 bg-gradient-to-br from-accent/20 to-accent/5 rounded-2xl blur-sm' />
+                                <div className='relative flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-accent/10 to-accent/5 border-2 border-accent/30'>
+                                  <span className='text-2xl font-black text-accent'>
+                                    {r.placement || '-'}
+                                  </span>
+                                </div>
+                              </div>
+                              <div>
+                                <div className='text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-0.5'>
+                                  Posición
+                                </div>
+                                <div className='text-lg font-black text-foreground'>
+                                  #{r.placement || 'N/A'}
+                                </div>
+                              </div>
+                            </div>
+                            <div className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/30 backdrop-blur-sm'>
+                              <span className='text-xs font-bold text-primary'>
+                                {r.country}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* GamerTag destacado */}
+                          <div className='space-y-1.5 pb-3 border-b border-border/50'>
+                            <div className='text-[10px] font-bold text-muted-foreground uppercase tracking-widest'>
+                              GamerTag
+                            </div>
+                            <div className='text-xl font-black text-foreground tracking-tight'>
+                              {r.gamerTag}
+                            </div>
+                          </div>
+
+                          {/* Grid de información */}
+                          <div className='grid grid-cols-2 gap-4'>
+                            <div className='space-y-1.5'>
+                              <div className='text-[10px] font-bold text-muted-foreground uppercase tracking-widest'>
+                                Prefix
+                              </div>
+                              <div className='text-base font-bold text-foreground'>
+                                {r.prefix || (
+                                  <span className='text-muted-foreground/50'>
+                                    Sin prefix
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className='space-y-1.5'>
+                              <div className='text-[10px] font-bold text-muted-foreground uppercase tracking-widest'>
+                                Ciudad
+                              </div>
+                              <div className='text-base font-bold text-foreground'>
+                                {r.city || (
+                                  <span className='text-muted-foreground/50'>
+                                    -
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 );
@@ -552,18 +606,18 @@ export default function EvoFranceData() {
         )}
 
         {!loading && !events.length && (
-          <div className='rounded-2xl bg-card border border-border p-12 text-center'>
+          <div className='rounded-xl sm:rounded-2xl bg-card border border-border p-8 sm:p-12 text-center'>
             <div className='max-w-md mx-auto space-y-3'>
-              <div className='w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto'>
-                <Trophy className='h-8 w-8 text-muted-foreground' />
+              <div className='w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto'>
+                <Trophy className='h-6 w-6 sm:h-8 sm:w-8 text-muted-foreground' />
               </div>
-              <h3 className='text-lg font-semibold text-foreground'>
+              <h3 className='text-base sm:text-lg font-semibold text-foreground'>
                 No hay datos disponibles
               </h3>
-              <p className='text-sm text-muted-foreground leading-relaxed'>
+              <p className='text-xs sm:text-sm text-muted-foreground leading-relaxed'>
                 Los datos se cargan automáticamente desde el JSON empaquetado.
                 Si no ves nada, revisa la ruta{' '}
-                <code className='px-2 py-1 rounded bg-muted text-foreground font-mono text-xs'>
+                <code className='px-2 py-1 rounded bg-muted text-foreground font-mono text-xs break-all'>
                   src/data/evo_france_2025_snapshot.json
                 </code>
               </p>
@@ -571,11 +625,11 @@ export default function EvoFranceData() {
           </div>
         )}
 
-        <footer className='pt-8 border-t border-border'>
-          <p className='text-sm text-muted-foreground leading-relaxed text-center'>
+        <footer className='pt-6 sm:pt-8 border-t border-border'>
+          <p className='text-xs sm:text-sm text-muted-foreground leading-relaxed text-center px-2'>
             💡 Trabajas completamente offline. Para actualizar, reemplaza el
             archivo JSON en{' '}
-            <code className='px-2 py-1 rounded bg-muted text-foreground font-mono'>
+            <code className='px-1.5 py-0.5 rounded bg-muted text-foreground font-mono text-xs break-all'>
               src/data/
             </code>{' '}
             y vuelve a recargar la página.
